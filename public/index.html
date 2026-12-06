@@ -406,6 +406,22 @@ canvas.oSide{aspect-ratio:16/10;background:#FFFDF4}
 .oMuted{opacity:.75;font-weight:600}
 
 </style>
+<style>
+/* Landscape phones (short viewport): floating bars eat too much of the
+   screen and cover content while scrolling, so un-pin them and let them
+   scroll with the page; also give the title frame room so its doodles
+   clear the letters. Portrait and desktop are untouched. */
+@media (orientation:landscape) and (max-height:500px){
+  #modeBar{position:static}
+  .sticky-cta{position:static}
+  #gameProgress{position:static}
+  .guess-dock{position:static}
+  #s-setup{padding-bottom:28px}
+  .logo-wrap,body[data-screen] .logo-wrap{padding:26px 34px 30px 30px;margin:0}
+  .logo-wrap .dcorner{scale:.68;animation:none}
+  .logo-wrap .logo-smiley{bottom:0!important}
+}
+</style>
 </head>
 <body data-screen="setup">
 <div id="modeBar" role="group" aria-label="Game mode">
