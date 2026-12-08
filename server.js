@@ -182,6 +182,7 @@ function startTurn(room) {
     type: 'turn', phase: 'drawing', round: room.round, totalRounds: room.totalRounds,
     drawerId, drawerName: room.players.get(drawerId)?.name, guesserId: room.guesserId,
     turnIdx: room.turnIdx, totalTurns: room.turns.length, endsAt: room.turnEndsAt, secs,
+    serverNow: Date.now(),
   });
   room.turnTimer = setTimeout(() => endTurn(room), secs * 1000 + 250);
 }
