@@ -851,7 +851,7 @@ canvas.oSide{aspect-ratio:16/10;background:#FFFDF4}
     <h2 id="helpTitle">How to play</h2>
     <ol class="help-list">
       <li>One phone, passed around. Each round, one player is the <strong>guesser</strong> and sits the drawing out — no peeking.</li>
-      <li>Every drawer gets a secret 5-word sentence. Words are shared in pairs, so your sentence overlaps with other people's.</li>
+      <li>Every drawer gets a secret 5-word sentence. Your sentence may overlap with other people's.</li>
       <li>Draw your words <strong>big and clear</strong> on the shared picture — two quick turns each. Erasing rivals' bits is allowed and encouraged.</li>
       <li>When drawing ends, hold the phone up and <strong>show the picture to the whole group</strong>, then hand it to the guesser.</li>
       <li>The guesser talks through what they see, then picks one word on each of the 5 reels. A few decoy words are mixed in.</li>
@@ -923,31 +923,33 @@ const SFX={
 const buzzHaptic=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
 
 /* ---------- background music ----------
-   A cute, soothing music-box loop composed in code (no audio file): soft
-   pads and bass under a sparse pentatonic melody over Cmaj7–Am7–Fmaj7–G
-   at ~73 bpm, kept quiet so it sits under the game sounds and chat.
+   A bright, bouncy music-box loop composed in code (no audio file): a
+   lively C-major melody with a note on nearly every eighth, crisp short
+   plucks, chord pops and a bouncing bass over C–G–Am–F at ~112 bpm,
+   kept quiet so it sits under the game sounds and chat.
    Browsers only allow audio after a tap, so it fades in on the first
    interaction; the ♪ Music button toggles it and Sound off silences all. */
 let musicOn=true;try{musicOn=localStorage.getItem("dn-music")!=="0"}catch(e){}
 let userInteracted=false;
 const MUS={playing:false,timer:null,step:0,nextTime:0,master:null};
-const MUS_STEP=60/73/2; /* one eighth note */
-const MUS_CHORDS=[ /* bass note + pad voicing, as midi numbers */
-  {bass:48,pad:[64,67,71]}, /* Cmaj7 */
-  {bass:45,pad:[60,64,67]}, /* Am7 */
-  {bass:53,pad:[57,60,64]}, /* Fmaj7 */
-  {bass:43,pad:[59,62,64]}  /* G6 */
+const MUS_STEP=60/112/2; /* one eighth note */
+const MUS_CHORDS=[ /* bass note + chord voicing, as midi numbers */
+  {bass:48,pad:[60,64,67]}, /* C */
+  {bass:43,pad:[59,62,67]}, /* G */
+  {bass:45,pad:[60,64,69]}, /* Am */
+  {bass:41,pad:[57,60,65]}  /* F */
 ];
-/* 8 bars of eighth notes; 0 is a rest. The last bar lands on C so the
-   loop rolls gently back into the first chord. */
-const MUS_MEL=[76,0,79,0,84,0,79,0, 81,0,79,0,76,0,74,0, 77,0,81,0,79,0,76,0, 74,0,76,0,79,0,0,0,
-               76,0,79,0,81,0,79,0, 76,0,74,0,72,0,74,0, 77,0,76,0,74,0,76,0, 74,0,71,0,72,0,0,0];
+/* 8 bars of eighth notes; 0 is a rest. Bouncy arpeggios and repeated-note
+   hops over the chord of each bar; the last bar runs down to C so the
+   loop pops back into the first chord. */
+const MUS_MEL=[72,76,79,76,84,79,76,79, 79,74,71,74,79,74,71,74, 76,81,76,81,84,81,76,72, 77,81,77,84,81,77,81,77,
+               84,79,76,79,84,88,84,79, 86,79,74,79,86,83,79,74, 81,84,81,76,81,76,72,76, 77,81,84,81,79,76,74,72];
 const mf=m=>440*Math.pow(2,(m-69)/12);
 function syncMusic(){$("#musicBtn").textContent=musicOn?"♪ Music on":"♪ Music off";$("#musicBtn").setAttribute("aria-pressed",musicOn)}
 syncMusic();
 function musicBus(a){
   if(!MUS.master){
-    const lp=a.createBiquadFilter();lp.type="lowpass";lp.frequency.value=2600;
+    const lp=a.createBiquadFilter();lp.type="lowpass";lp.frequency.value=3400;
     MUS.master=a.createGain();MUS.master.gain.value=0;
     MUS.master.connect(lp).connect(a.destination);
   }
@@ -961,23 +963,21 @@ function pluck(a,midi,t,vol,dur){ /* music-box note: fundamental + soft octave s
     o.connect(g).connect(musicBus(a));o.start(t);o.stop(t+d+.05);
   });
 }
-function padNote(a,midi,t,dur){
-  const o=a.createOscillator(),g=a.createGain();o.type="triangle";o.frequency.value=mf(midi);
-  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.014,t+.7);
-  g.gain.setValueAtTime(.014,t+dur-.8);g.gain.linearRampToValueAtTime(0,t+dur);
-  o.connect(g).connect(musicBus(a));o.start(t);o.stop(t+dur+.05);
-}
-function bassNote(a,midi,t,vol){
+function bassNote(a,midi,t,vol,dur){
+  dur=dur||1.1;
   const o=a.createOscillator(),g=a.createGain();o.type="sine";o.frequency.value=mf(midi);
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.03);
-  g.gain.exponentialRampToValueAtTime(.0001,t+2.6);
-  o.connect(g).connect(musicBus(a));o.start(t);o.stop(t+2.7);
+  g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(g).connect(musicBus(a));o.start(t);o.stop(t+dur+.05);
 }
 function scheduleStep(a,s,t){
   const bar=(s/8)|0,st=s%8,ch=MUS_CHORDS[bar%4];
-  if(st===0){ch.pad.forEach(m=>padNote(a,m,t,MUS_STEP*8+.4));bassNote(a,ch.bass,t,.05)}
-  if(st===4)bassNote(a,ch.bass+7,t,.018); /* soft fifth halfway through the bar */
-  if(MUS_MEL[s])pluck(a,MUS_MEL[s],t,.075,1.7);
+  /* chord pops on the beat and the off-beat, with a bouncing bass:
+     root on 0, fifth on 4, octave pop on 6 */
+  if(st===0){ch.pad.forEach(m=>pluck(a,m,t,.026,.5));bassNote(a,ch.bass,t,.055,1.1)}
+  if(st===4){ch.pad.forEach(m=>pluck(a,m,t,.02,.45));bassNote(a,ch.bass+7,t,.034,.5)}
+  if(st===6)bassNote(a,ch.bass+12,t,.03,.45);
+  if(MUS_MEL[s])pluck(a,MUS_MEL[s],t,.07,.9);
 }
 function musicTick(){
   const a=AC;if(!a||!MUS.playing)return;
