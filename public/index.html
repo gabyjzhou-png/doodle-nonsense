@@ -401,6 +401,9 @@ canvas.oSide{aspect-ratio:16/10;background:#FFFDF4}
 .oGuessRow{display:flex;gap:8px;align-items:center;margin:8px 0}
 .oGuessRow span{font-weight:800;min-width:110px}
 .oGuessRow select{flex:1}
+#oConfetti{position:fixed;inset:0;pointer-events:none;z-index:90;overflow:hidden}
+.oConfettiPiece{position:absolute;top:-4vh;border-radius:2px;animation-name:oFall;animation-timing-function:linear;animation-fill-mode:forwards}
+@keyframes oFall{to{transform:translateY(108vh) rotate(720deg)}}
 .oScore{list-style:none;padding:0}
 .oScore li{display:flex;justify-content:space-between;padding:7px 10px;border:2px solid #1D1B33;border-radius:10px;margin:5px 0;font-weight:700}
 .oMuted{opacity:.75;font-weight:600}
@@ -462,6 +465,7 @@ canvas.oSide{aspect-ratio:16/10;background:#FFFDF4}
 
   <section class="opanel" id="o-play" hidden>
     <p class="oStatus" id="oStatus"></p>
+    <p class="oMuted" id="oRoles" style="text-align:center;font-weight:700"></p>
     <div class="oTimer" id="oTimer"></div>
     <div class="oPrompt" id="oPrompt" hidden></div>
     <canvas class="oMain" id="oPad" width="800" height="600"></canvas>
@@ -527,10 +531,13 @@ canvas.oSide{aspect-ratio:16/10;background:#FFFDF4}
     <h2>Game over!</h2>
     <p id="oWinLine" style="font-weight:800;font-size:1.15rem"></p>
     <ul class="oScore" id="oFinalScores"></ul>
+    <button class="obtn pink" id="oRematch" type="button">Play again — same players</button>
+    <p class="oMuted" id="oOverWait" hidden>Waiting for the host to start a rematch…</p>
     <button class="obtn" id="oAgain" type="button">Back to start</button>
   </section>
 </div>
 <div id="oStickers" aria-live="polite"></div>
+<div id="oConfetti" aria-hidden="true"></div>
 
 <div class="doodles" aria-hidden="true">
   <svg style="top:5%;left:3%;width:36px;fill:#FF4F8B" viewBox="0 0 24 24"><path d="M12 1.8l2.5 7.7 7.7 2.5-7.7 2.5L12 22.2l-2.5-7.7L1.8 12l7.7-2.5z"/></svg>
@@ -1630,7 +1637,7 @@ function showFinal(){
   $("#winName").textContent=winners.length===1?winners[0].p+" wins!":"It's a tie: "+winners.map(w=>w.p).join(" & ")+"!";
   $("#winSub").textContent="After "+G.totalRounds+" round"+(G.totalRounds===1?"":"s")+" · "+top+" points"+(winners.length===1?" — crowned Doodle Nonsense champion.":" — joint Doodle Nonsense champions.");
   const medals=["🥇","🥈","🥉"];
-  $("#podium").innerHTML=order.slice(0,3).map((o,n)=>'<div class="pod'+(n===0?" first":"")+'"><span class="medal">'+medals[n]+'</span>'+av(o.p,o.k)+'<span class="pn">'+esc(o.p)+'</span><span class="ps">'+o.s+' pts</span></div>').join("");
+  $("#podium").innerHTML=order.slice(0,3).map((o,n)=>'<div class="pod'+(n===0?" first":"")+'"><span class="medal">'+medals[n]+'</span>'+av(o.p,o.k)+'<span class="pn">'+esc(o.p)+'</span><span class="ps">'+o.s+(o.s===1?' pt':' pts')+'</span></div>').join("");
   const max=Math.max(1,...G.scores);
   $("#finalBoard").innerHTML=order.map((o,n)=>'<li>'+av(o.p,o.k)+'<div class="barw"><i style="width:'+Math.max(4,o.s/max*100)+'%;--c:'+PCOL[o.k%PCOL.length]+'"></i><span>'+(n===0?"♛ ":"")+esc(o.p)+'</span></div><span>'+o.s+'</span></li>').join("");
   /* round pills + playback */
@@ -1766,6 +1773,7 @@ function renderLobby(){
   players.forEach(p=>{const li=document.createElement('li');if(!p.connected)li.className='off';li.innerHTML='<span></span><span></span>';li.children[0].textContent=p.name+(p.id===myId?' (you)':'');li.children[1].textContent=p.id===hostId?'Host':'';ul.appendChild(li);});
   const n=players.filter(p=>p.connected).length;
   $('#oStart').hidden=(hostId!==myId);
+  $('#oStart').disabled=(hostId===myId&&n<3);
   $('#oLobbyNote').textContent=hostId===myId?(n<3?'Waiting for at least 3 players…':'Ready when you are!'):'Waiting for the host to start…';
 }
 
@@ -1825,6 +1833,24 @@ $('#oNext').onclick=()=>send({type:'nextRound'});
 $('#oExtend').onclick=()=>send({type:'extend'});
 $('#oEndNow').onclick=()=>send({type:'endNow'});
 $('#oAgain').onclick=()=>{location.reload();};
+$('#oRematch').onclick=()=>send({type:'rematch'});
+
+/* ---------- game-over confetti ---------- */
+function confetti(){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const box=$('#oConfetti');if(!box)return;box.innerHTML='';
+  for(let i=0;i<90;i++){
+    const d=document.createElement('div');d.className='oConfettiPiece';
+    const s=6+Math.random()*8;
+    d.style.width=s+'px';d.style.height=(s*0.6)+'px';
+    d.style.left=(Math.random()*100)+'%';
+    d.style.background=COLORS[i%COLORS.length];
+    d.style.animationDuration=(2.4+Math.random()*1.8)+'s';
+    d.style.animationDelay=(Math.random()*0.6)+'s';
+    box.appendChild(d);
+  }
+  setTimeout(()=>{box.innerHTML='';},5200);
+}
 
 /* ---------- timer ---------- */
 /* Remaining time is always recomputed from the server deadline, using a
@@ -1843,12 +1869,12 @@ setInterval(tickTimer,100);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)tickTimer();});
 
 /* ---------- server messages ---------- */
-function scoreList(ul,scores){ul.innerHTML='';players.slice().sort((a,b)=>(scores[b.id]||0)-(scores[a.id]||0)).forEach(p=>{const li=document.createElement('li');li.innerHTML='<span></span><b></b>';li.children[0].textContent=p.name+(p.id===myId?' (you)':'');li.children[1].textContent=(scores[p.id]||0)+' pts';ul.appendChild(li);});}
+function scoreList(ul,scores){ul.innerHTML='';players.slice().sort((a,b)=>(scores[b.id]||0)-(scores[a.id]||0)).forEach(p=>{const li=document.createElement('li');li.innerHTML='<span></span><b></b>';li.children[0].textContent=p.name+(p.id===myId?' (you)':'');const sc=scores[p.id]||0;li.children[1].textContent=sc+(sc===1?' pt':' pts');ul.appendChild(li);});}
 function handle(m){
   if(m.type==='error'){err(m.message);$('#oLobbyErr').textContent=m.message;return;}
   if(m.type==='room'){
     me=m.code;myId=m.youId;hostId=m.hostId;players=m.players;
-    if(m.phase==='lobby'){show('o-lobby');renderLobby();}
+    if(m.phase==='lobby'){turnEndsAt=0;tickTimer();show('o-lobby');renderLobby();}
     if(m.phase==='results'||m.phase==='gameover'){/* lists refreshed by score/gameOver */}
     return;
   }
@@ -1858,6 +1884,9 @@ function handle(m){
     show('o-play');
     $('#o-play').appendChild($('#oWaitBox'));
     $('#oStatus').textContent=isDrawer?'Your turn to draw!':(isGuesser?'You are the guesser — look away and doodle while you wait!':(m.drawerName+' is drawing…'));
+    const gName=(players.find(p=>p.id===m.guesserId)||{}).name||'the guesser';
+    const lap=(m.turnIdx < m.totalTurns/2)?1:2;
+    $('#oRoles').textContent='Guesser: '+(isGuesser?'you':gName)+' · Lap '+lap+' of 2 — everyone draws twice';
     const pr=$('#oPrompt');
     if(isDrawer&&myPrompt){pr.hidden=false;pr.textContent='Your prompt: '+myPrompt.join(' ');}
     else if(!isGuesser){pr.hidden=false;pr.textContent='Watch the picture grow — no peeking at prompts!';}
@@ -1878,7 +1907,7 @@ function handle(m){
     // move the waiting doodle box into the guess screen for non-guessers
     const wb=$('#oWaitBox');
     if(isGuesser){wb.hidden=true;$('#oGuessBox').hidden=false;$('#oGuessWait').hidden=true;buildReels(m.guessOptions);}
-    else{$('#oGuessBox').hidden=true;$('#oGuessWait').hidden=false;wb.hidden=false;$('#oGuessTitle').parentNode.appendChild(wb);}
+    else{$('#oGuessBox').hidden=true;const gw=$('#oGuessWait');gw.hidden=false;gw.textContent=((players.find(p=>p.id===m.guesserId)||{}).name||'The guesser')+' is guessing… doodle on your side pad while you wait.';wb.hidden=false;$('#oGuessTitle').parentNode.appendChild(wb);}
     return;
   }
   if(m.type==='score'){
@@ -1892,8 +1921,11 @@ function handle(m){
   if(m.type==='gameOver'){
     phase='gameover';show('o-over');
     const names=m.winners.map(id=>{const p=players.find(x=>x.id===id);return p?p.name:'?';});
-    $('#oWinLine').textContent='Winner: '+names.join(' & ')+'!';
+    $('#oWinLine').textContent='🏆 Winner: '+names.join(' & ')+'!';
     scoreList($('#oFinalScores'),m.scores);
+    $('#oRematch').hidden=(hostId!==myId);
+    $('#oOverWait').hidden=(hostId===myId);
+    confetti();
     return;
   }
 }
