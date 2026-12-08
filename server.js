@@ -336,6 +336,13 @@ wss.on('connection', ws => {
           if (room && Array.isArray(msg.picks) && msg.picks.length === 5) submitGuess(room, player, msg.picks);
           break;
         }
+        case 'rematch': {
+          if (!room || room.hostId !== player.id || room.phase !== 'gameover') return;
+          room.round = 0; room.scores = {}; for (const p of room.players.values()) room.scores[p.id] = 0;
+          room.usedPrompts.clear(); room.guesserId = null; room.phase = 'lobby';
+          broadcastRoom(room);
+          break;
+        }
         case 'extend': {
           if (room && room.hostId === player.id && room.phase === 'results') { room.totalRounds += 2; broadcastRoom(room); }
           break;
