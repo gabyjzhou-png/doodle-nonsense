@@ -6,7 +6,7 @@
  *
  * Room protocol (JSON messages):
  *   client -> server:
- *     {type:'create', name, rounds}        create a room, become host
+ *     {type:'create', name, rounds, difficulty}  create a room, become host
  *     {type:'join', code, name}            join an existing room
  *     {type:'start'}                       host starts the game (3-10 players)
  *     {type:'stroke', op}                  active drawer streams a canvas op
@@ -15,7 +15,7 @@
  *     {type:'sideStroke', op}              free scribble on a waiting player's side pad
  *     {type:'sideStamp', stamp}            one-tap doodle stamp on the side pad
  *     {type:'sendDoodle', ops}             tap-to-send: ship your side-pad doodle to the room
- *     {type:'guess', picks:[5 words]}      guesser submits a rebuilt sentence
+ *     {type:'guess', picks:[4 words]}      guesser submits a rebuilt sentence
  *     {type:'extend'} / {type:'endNow'}    escape hatches on the results screen (host)
  *     {type:'nextRound'}                   host advances from results
  *     {type:'leave'}
@@ -41,14 +41,29 @@ const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const IDLE_MS = 30 * 60 * 1000; // rooms cleaned up after ~30 min inactivity
 
-/* ---------------- word pools (mirrored from the local game) ---------------- */
+/* ---------------- word pools (mirrored from the local game) ----------------
+ * Five components are generated per prompt, then 'prep' + 'where' are
+ * merged into one phrase, so a prompt has 4 guessable parts. Difficulty
+ * tiers: 'easy' is a simple subset of each pool, 'normal' is the pool,
+ * 'tricky' is the pool plus the weirder 'extra' words. */
 const SLOTS = [
-  { k: 'adj', label: 'Describing word', pool: ['Skinny','Hangry','Sweaty','Jet-lagged','Overdressed','Sunburnt','Over-caffeinated','Tipsy','Shirtless','Grumpy','Dramatic','Salty','Fancy-pants','Sleepy','Unbothered','Sneaky','Buff','Clingy','Tiny','Hairy','Dizzy','Sparkly','Nervous','Confused','Sleep-deprived','Spicy','Lost','Wobbly','Soggy','Bouncy','Feral','Extra','Itchy','Hyper','Suspicious'] },
-  { k: 'who', label: 'Who', pool: ['Santa','Shrek','Barbie','Ken','Elmo','Pikachu','Mario','Luigi','Darth Vader','Spider-Man','SpongeBob','Gandalf','Grogu','Hello Kitty','Grinch','Elsa','Batman','Wednesday Addams','Kool-Aid Man','Tooth Fairy','Easter Bunny','Grandma','raccoon','Canada goose','mall Santa','substitute teacher','wedding DJ','Uber driver','a capybara','Shakespeare','a moose','a garden gnome','a pirate','a vampire','a penguin','a yeti','a mime','a wizard'] },
-  { k: 'did', label: 'Did what', pool: ['swam','did karaoke','took a selfie','parallel parked','ugly-cried','napped','meal-prepped','doomscrolled','did yoga','moonwalked','proposed','got stuck','speed-walked','played pickleball','gossiped','faceplanted','did the Macarena','ate poutine','took a bubble bath','line-danced','breakdanced','sneezed','rode a Segway','went live on TikTok','ordered a triple-triple','sunbathed','flossed','started a podcast','built a snowman','juggled','tap-danced','did a cannonball','blew bubbles','hula-hooped','did a handstand','told a dad joke','played the kazoo'] },
-  { k: 'prep', label: 'Which way', pool: ['across','under','inside','on top of','behind','through','around','beside','over','in the middle of','outside','next to','in front of','beneath','way above'] },
-  { k: 'where', label: 'Where', pool: ['the ocean','a Costco','a Tim Hortons drive-thru','an IKEA','a Canadian Tire','a Walmart parking lot','Hogwarts','the Barbie Dreamhouse','Bikini Bottom','the Death Star','Mordor','Jurassic Park','the Titanic','a Love Island villa','the Hunger Games','a Zoom meeting','a gender reveal party','a baby shower','a hockey rink','a minivan','a hot tub','the CN Tower','Niagara Falls','a bouncy castle',"a dentist's office",'a bubble tea shop','the subway','a wedding','a pickleball court','a pumpkin patch','a haunted house','a pirate ship','a treehouse','a laundromat','a corn maze','a food court','a ferris wheel'] },
+  { k: 'adj', label: 'Describing word', pool: ['Skinny','Hangry','Sweaty','Jet-lagged','Overdressed','Sunburnt','Over-caffeinated','Tipsy','Shirtless','Grumpy','Dramatic','Salty','Fancy-pants','Sleepy','Unbothered','Sneaky','Buff','Clingy','Tiny','Hairy','Dizzy','Sparkly','Nervous','Confused','Sleep-deprived','Spicy','Lost','Wobbly','Soggy','Bouncy','Feral','Extra','Itchy','Hyper','Suspicious'],
+    easy: ['Sleepy','Grumpy','Tiny','Dizzy','Bouncy','Sweaty','Sneaky','Sparkly','Nervous','Itchy','Hairy','Skinny'],
+    extra: ['Mildly haunted','Suspiciously damp','Freshly ghosted','Chronically online','Aggressively average','Running on 2% battery','Newly single','Dressed as a decoy'] },
+  { k: 'who', label: 'Who', pool: ['Santa','Shrek','Barbie','Ken','Elmo','Pikachu','Mario','Luigi','Darth Vader','Spider-Man','SpongeBob','Gandalf','Grogu','Hello Kitty','Grinch','Elsa','Batman','Wednesday Addams','Kool-Aid Man','Tooth Fairy','Easter Bunny','Grandma','raccoon','Canada goose','mall Santa','substitute teacher','wedding DJ','Uber driver','a capybara','Shakespeare','a moose','a garden gnome','a pirate','a vampire','a penguin','a yeti','a mime','a wizard'],
+    easy: ['Santa','Barbie','Elmo','Pikachu','Mario','Spider-Man','SpongeBob','Batman','Elsa','Grandma','Tooth Fairy','a pirate','a penguin'],
+    extra: ['a sentient Roomba','the neighbourhood cryptid','a retired supervillain','a haunted ventriloquist dummy','a time-travelling accountant','a competitive eater','an off-duty mall cop','a sentient houseplant'] },
+  { k: 'did', label: 'Did what', pool: ['swam','did karaoke','took a selfie','parallel parked','ugly-cried','napped','meal-prepped','doomscrolled','did yoga','moonwalked','proposed','got stuck','speed-walked','played pickleball','gossiped','faceplanted','did the Macarena','ate poutine','took a bubble bath','line-danced','breakdanced','sneezed','rode a Segway','went live on TikTok','ordered a triple-triple','sunbathed','flossed','started a podcast','built a snowman','juggled','tap-danced','did a cannonball','blew bubbles','hula-hooped','did a handstand','told a dad joke','played the kazoo'],
+    easy: ['swam','napped','sneezed','juggled','sunbathed','did yoga','did karaoke','ate poutine','built a snowman','blew bubbles','moonwalked','breakdanced'],
+    extra: ['got ordained online','speed-built an IKEA shelf','live-streamed their nap','duelled a Canada goose','started a neighbourhood feud','auditioned for a boy band','filed a noise complaint','became a mall-walking champion'] },
+  { k: 'prep', label: 'Which way', pool: ['across','under','inside','on top of','behind','through','around','beside','over','in the middle of','outside','next to','in front of','beneath','way above'],
+    easy: ['across','under','inside','behind','over','beside','next to','outside','on top of','around'],
+    extra: ['suspiciously close to','directly underneath','somewhere inside','hovering over','tangled up in','pressed against'] },
+  { k: 'where', label: 'Where', pool: ['the ocean','a Costco','a Tim Hortons drive-thru','an IKEA','a Canadian Tire','a Walmart parking lot','Hogwarts','the Barbie Dreamhouse','Bikini Bottom','the Death Star','Mordor','Jurassic Park','the Titanic','a Love Island villa','the Hunger Games','a Zoom meeting','a gender reveal party','a baby shower','a hockey rink','a minivan','a hot tub','the CN Tower','Niagara Falls','a bouncy castle',"a dentist's office",'a bubble tea shop','the subway','a wedding','a pickleball court','a pumpkin patch','a haunted house','a pirate ship','a treehouse','a laundromat','a corn maze','a food court','a ferris wheel'],
+    easy: ['the ocean','a Costco','Hogwarts','a wedding','a hot tub','the subway','a treehouse','a ferris wheel','a bouncy castle','the Barbie Dreamhouse','a baby shower','a haunted house'],
+    extra: ['an escape room','a silent retreat','a Costco sample line',"a wedding they weren't invited to",'a haunted Airbnb','a competitive dog show','an underwater hotel','a zero-gravity chamber'] },
 ];
+const poolFor = (slot, diff) => diff === 'easy' ? slot.easy : diff === 'tricky' ? slot.pool.concat(slot.extra) : slot.pool;
 const secsFor = n => { const d = Math.max(1, n - 1); return Math.max(10, Math.min(25, Math.round(120 / (2 * d)))); };
 
 /* ---------------- helpers ---------------- */
@@ -57,26 +72,30 @@ const rand = a => a[Math.floor(Math.random() * a.length)];
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function newCode() { let c = ''; for (let i = 0; i < 5; i++) c += rand(CODE_ALPHABET.split('')); return c; }
 
-/* Prompt generation: paired per word slot (no word held by >2 drawers),
- * no identical full prompts within a round, cross-round repeats avoided. */
-function genPrompts(drawers, used) {
+/* Prompt generation: paired per word component (no word held by >2
+ * drawers), no identical full prompts within a round, cross-round repeats
+ * avoided. Components are [adj, who, did, prep, where]; the delivered
+ * prompt merges prep + where into one phrase, giving 4 parts. */
+const mergePrompt = c => [c[0], c[1], c[2], c[3] + ' ' + c[4]];
+function genPrompts(drawers, used, diff) {
+  const assignFor = slot => {
+    const words = shuffle(poolFor(slot, diff));
+    const assign = new Map();
+    const pairs = shuffle(drawers);
+    for (let i = 0; i < pairs.length; i += 2) {
+      const w = words[Math.floor(i / 2) % words.length];
+      assign.set(pairs[i], w);
+      if (pairs[i + 1]) assign.set(pairs[i + 1], w);
+    }
+    return assign;
+  };
   for (let attempt = 0; attempt < 60; attempt++) {
-    const perSlot = SLOTS.map(slot => {
-      const words = shuffle(slot.pool);
-      const assign = new Map();
-      const pairs = shuffle(drawers);
-      for (let i = 0; i < pairs.length; i += 2) {
-        const w = words[Math.floor(i / 2) % words.length];
-        assign.set(pairs[i], w);
-        if (pairs[i + 1]) assign.set(pairs[i + 1], w);
-      }
-      return assign;
-    });
+    const perSlot = SLOTS.map(assignFor);
     const prompts = {};
     let ok = true;
     const seen = new Set();
     for (const d of drawers) {
-      const words = perSlot.map(m => m.get(d));
+      const words = mergePrompt(perSlot.map(m => m.get(d)));
       const key = words.join('|');
       if (seen.has(key) || used.has(key)) { ok = false; break; }
       seen.add(key);
@@ -85,20 +104,23 @@ function genPrompts(drawers, used) {
     if (ok) { for (const d of drawers) used.add(prompts[d].join('|')); return prompts; }
   }
   // Extremely unlikely fallback: ignore the cross-round guard.
-  const perSlot = SLOTS.map(slot => {
-    const words = shuffle(slot.pool); const assign = new Map(); const pairs = shuffle(drawers);
-    for (let i = 0; i < pairs.length; i += 2) { const w = words[Math.floor(i / 2) % words.length]; assign.set(pairs[i], w); if (pairs[i + 1]) assign.set(pairs[i + 1], w); }
-    return assign;
-  });
-  const prompts = {}; for (const d of drawers) prompts[d] = perSlot.map(m => m.get(d));
+  const perSlot = SLOTS.map(assignFor);
+  const prompts = {}; for (const d of drawers) prompts[d] = mergePrompt(perSlot.map(m => m.get(d)));
   return prompts;
 }
 
-function guessOptions(correctWords) {
-  return SLOTS.map((slot, i) => {
-    const decoys = shuffle(slot.pool.filter(w => w !== correctWords[i])).slice(0, 5);
+function guessOptions(correctWords, diff) {
+  const out = [0, 1, 2].map(i => {
+    const decoys = shuffle(poolFor(SLOTS[i], diff).filter(w => w !== correctWords[i])).slice(0, 5);
     return shuffle([correctWords[i], ...decoys]);
   });
+  // the 4th reel picks a whole "which way + where" phrase
+  const preps = poolFor(SLOTS[3], diff), wheres = poolFor(SLOTS[4], diff);
+  const phrases = new Set([correctWords[3]]);
+  let guard = 0;
+  while (phrases.size < 6 && guard++ < 80) phrases.add(rand(preps) + ' ' + rand(wheres));
+  out.push(shuffle([...phrases]));
+  return out;
 }
 
 /* ---------------- HTTP static server ---------------- */
@@ -124,14 +146,15 @@ function broadcast(room, obj, exceptId) { for (const p of room.players.values())
 function touch(room) { room.lastActivity = Date.now(); }
 function publicPlayers(room) { return [...room.players.values()].map(p => ({ id: p.id, name: p.name, connected: p.connected })); }
 function roomState(room, player) {
-  return { type: 'room', code: room.code, youId: player.id, hostId: room.hostId, phase: room.phase, round: room.round, totalRounds: room.totalRounds, players: publicPlayers(room), scores: room.scores };
+  return { type: 'room', code: room.code, youId: player.id, hostId: room.hostId, phase: room.phase, round: room.round, totalRounds: room.totalRounds, difficulty: room.difficulty, players: publicPlayers(room), scores: room.scores };
 }
 function broadcastRoom(room) { for (const p of room.players.values()) send(p, roomState(room, p)); }
 
-function makeRoom(hostPlayer, rounds) {
+function makeRoom(hostPlayer, rounds, difficulty) {
   let code = newCode(); while (rooms.has(code)) code = newCode();
   const room = {
     code, hostId: hostPlayer.id, players: new Map(), phase: 'lobby',
+    difficulty: ['easy', 'normal', 'tricky'].includes(difficulty) ? difficulty : 'normal',
     totalRounds: [3, 5, 7, 10].includes(rounds) ? rounds : 5,
     round: 0, scores: {}, usedPrompts: new Set(), lastActivity: Date.now(),
     guesserId: null, drawers: [], turns: [], turnIdx: 0, turnTimer: null,
@@ -156,7 +179,7 @@ function startRound(room) {
   else room.guesserId = allIds[(allIds.indexOf(room.guesserId) + 1) % allIds.length];
   if (!room.players.get(room.guesserId)?.connected) room.guesserId = ids[0];
   room.drawers = ids.filter(id => id !== room.guesserId);
-  room.prompts = genPrompts(room.drawers, room.usedPrompts);
+  room.prompts = genPrompts(room.drawers, room.usedPrompts, room.difficulty);
   // the sentence the guesser must rebuild belongs to the first drawer
   room.targetPrompt = room.prompts[room.drawers[0]];
   const lap1 = shuffle(room.drawers), lap2 = shuffle(room.drawers);
@@ -201,7 +224,7 @@ function revealPhase(room) {
   broadcast(room, {
     type: 'reveal', round: room.round, turns: room.canvasTurns,
     turnDrawers: room.turns, guesserId: room.guesserId,
-    guessOptions: guessOptions(room.targetPrompt),
+    guessOptions: guessOptions(room.targetPrompt, room.difficulty),
   });
   broadcastRoom(room);
   room.phase = 'guessing';
@@ -265,7 +288,7 @@ wss.on('connection', ws => {
       switch (msg.type) {
         case 'create': {
           player.name = String(msg.name || 'Player').slice(0, 24).trim() || 'Player';
-          const r = makeRoom(player, msg.rounds);
+          const r = makeRoom(player, msg.rounds, msg.difficulty);
           addPlayer(r, player);
           send(player, roomState(r, player));
           break;
@@ -333,7 +356,7 @@ wss.on('connection', ws => {
           break;
         }
         case 'guess': {
-          if (room && Array.isArray(msg.picks) && msg.picks.length === 5) submitGuess(room, player, msg.picks);
+          if (room && Array.isArray(msg.picks) && msg.picks.length === 4) submitGuess(room, player, msg.picks);
           break;
         }
         case 'rematch': {
