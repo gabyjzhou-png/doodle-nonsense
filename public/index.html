@@ -1774,7 +1774,10 @@ $('#pickLocal').onclick=()=>setMode('local');
 $('#pickOnline').onclick=()=>setMode('online');
 $('#oModeBack').onclick=()=>setMode('choose');
 const mbl=$('#modeBackLocal'); if(mbl) mbl.onclick=()=>setMode('choose');
-setMode('choose');
+/* Deep link: #online (or ?mode=online) skips the choice screen and opens
+   straight into the online panel — the Space copy's Play online link
+   points here so it doesn't land on the same two options again. */
+setMode((new URLSearchParams(location.search).get('mode')==='online'||location.hash==='#online')?'online':'choose');
 
 /* ---------- shared canvas helpers ---------- */
 const COLORS=['#1D1B33','#FF4F8B','#E63946','#FF9F1C','#FFD23F','#2EC4B6','#2F5BFF','#7E9BFF','#9B5DE5','#8A5A2B','#3FA34D','#FFFFFF'];
