@@ -95,6 +95,9 @@ p{margin:0}
 .how .ic svg{width:22px;height:22px}
 .timepill{display:flex;align-items:center;gap:12px;border:2px solid var(--edge);border-radius:14px;padding:10px 14px;background:var(--soft)}
 .timepill .n{font-family:var(--display);font-size:2rem;line-height:1;font-variant-numeric:tabular-nums}
+.diff-picker{display:flex;gap:8px}
+.diff-picker button{flex:1;font:inherit;font-weight:800;border:2.5px solid var(--edge);border-radius:999px;padding:10px 6px;background:var(--panel);color:var(--ink);cursor:pointer;box-shadow:2px 3px 0 var(--drop)}
+.diff-picker button[aria-pressed="true"]{background:var(--pink);color:var(--on-pink)}
 .rounds-picker{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media (max-width:400px){.rounds-picker{grid-template-columns:1fr}}
 .rounds-picker button{font:inherit;border:2.5px solid var(--edge);border-radius:14px;background:var(--panel);color:var(--ink);padding:12px 14px;cursor:pointer;box-shadow:3px 3px 0 var(--drop);text-align:left;display:flex;flex-direction:column;gap:2px;position:relative}
@@ -445,6 +448,13 @@ canvas.oSide{aspect-ratio:16/10;background:#FFFDF4}
         <option value="10">Marathon — 10 rounds</option>
       </select>
     </label>
+    <label>Word difficulty:
+      <select id="oDiff">
+        <option value="easy">Easy — simple words</option>
+        <option value="normal" selected>Normal</option>
+        <option value="tricky">Tricky — weird words</option>
+      </select>
+    </label>
     <button class="obtn pink" id="oCreate" type="button">Create room</button>
     <h3>…or join a room</h3>
     <label><b>Room code</b><input type="text" id="oCodeIn" maxlength="6" placeholder="ABCDE" style="text-transform:uppercase"></label>
@@ -606,6 +616,15 @@ canvas.oSide{aspect-ratio:16/10;background:#FFFDF4}
       </div>
       <p class="muted" id="roundsInfo" style="font-weight:600;font-size:.92rem"></p>
     </div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <h3>3 · How tricky are the words?</h3>
+      <div class="diff-picker" id="diffPicker" role="group" aria-label="Word difficulty">
+        <button type="button" data-diff="easy" aria-pressed="false">Easy</button>
+        <button type="button" data-diff="normal" aria-pressed="true">Normal</button>
+        <button type="button" data-diff="tricky" aria-pressed="false">Tricky</button>
+      </div>
+      <p class="muted" style="font-weight:600;font-size:.92rem;margin-top:-4px">Easy keeps the words simple, Normal is the usual mix, Tricky adds the weird ones.</p>
+    </div>
     <div class="timepill"><span class="n" id="timeN">40s</span><p id="timeInfo" style="font-weight:600"></p></div>
     <p class="err" id="setupErr" role="alert" hidden></p>
     <button class="btn big" id="startBtn" type="button">Start game</button>
@@ -622,10 +641,10 @@ canvas.oSide{aspect-ratio:16/10;background:#FFFDF4}
       <summary><span>How to play</span><span class="howto-badge">30-second guide</span><span class="chev" aria-hidden="true">›</span></summary>
       <div class="howto">
       <ol class="steps">
-        <li class="step"><span class="step-num" style="background:#FFD9E8">1</span><div class="step-body"><b>Draw your secret words</b><p>You get a silly 5-word sentence, and other drawers share some of your words. Draw it on the shared picture — you get <strong>two quick turns</strong>.</p></div></li>
+        <li class="step"><span class="step-num" style="background:#FFD9E8">1</span><div class="step-body"><b>Draw your secret words</b><p>You get a silly 4-word sentence. Your sentence may overlap with other people's. Draw it on the shared picture — you get <strong>two quick turns</strong>.</p></div></li>
         <li class="step"><span class="step-num" style="background:#D6E4FF">2</span><div class="step-body"><b>Make yours stand out</b><p>Draw your words <strong>big and clear</strong>. You can even erase bits of other people's drawings so yours win.</p></div></li>
         <li class="step"><span class="step-num" style="background:#FFE9A8">3</span><div class="step-body"><b>The big reveal</b><p>Drawing time is over! Whoever is holding the phone <strong>holds it up and shows the finished picture to the whole group</strong> — everyone's first look at the full masterpiece. You can even <strong>replay how it was drawn</strong>, turn by turn.</p></div></li>
-        <li class="step"><span class="step-num" style="background:#C9F2DA">4</span><div class="step-body"><b>The guesser figures it out</b><p>One player sat the drawing out — <strong>no drawing, no peeking</strong>. Now they study the picture and <strong>say out loud what they think they can see</strong>, then line up one word on each of the <strong>5 reels</strong> to rebuild the hidden sentence.</p></div></li>
+        <li class="step"><span class="step-num" style="background:#C9F2DA">4</span><div class="step-body"><b>The guesser figures it out</b><p>One player sat the drawing out — <strong>no drawing, no peeking</strong>. Now they study the picture and <strong>say out loud what they think they can see</strong>, then line up one word on each of the <strong>4 reels</strong> to rebuild the hidden sentence.</p></div></li>
         <li class="step"><span class="step-num" style="background:#EADCFF">5</span><div class="step-body"><b>Score points</b><p>Every word guessed right = <strong>1 point for its drawer + 1 for the guesser</strong>. Most words found in a round gets a <strong>+2 bonus</strong>. Highest score after the last round wins!</p></div></li>
       </ol>
       <div class="example">
@@ -851,10 +870,10 @@ canvas.oSide{aspect-ratio:16/10;background:#FFFDF4}
     <h2 id="helpTitle">How to play</h2>
     <ol class="help-list">
       <li>One phone, passed around. Each round, one player is the <strong>guesser</strong> and sits the drawing out — no peeking.</li>
-      <li>Every drawer gets a secret 5-word sentence. Your sentence may overlap with other people's.</li>
+      <li>Every drawer gets a secret 4-word sentence. Your sentence may overlap with other people's.</li>
       <li>Draw your words <strong>big and clear</strong> on the shared picture — two quick turns each. Erasing rivals' bits is allowed and encouraged.</li>
       <li>When drawing ends, hold the phone up and <strong>show the picture to the whole group</strong>, then hand it to the guesser.</li>
-      <li>The guesser talks through what they see, then picks one word on each of the 5 reels. A few decoy words are mixed in.</li>
+      <li>The guesser talks through what they see, then picks one word on each of the 4 reels. A few decoy words are mixed in.</li>
       <li>Each right word scores 1 for its drawer and 1 for the guesser. Most words found earns a +2 battle bonus.</li>
       <li>Someone away or stuck? Use the Skip buttons — the picture stays as-is.</li>
     </ol>
@@ -1026,13 +1045,32 @@ document.addEventListener("visibilitychange",()=>{
    Majority kept from the original set; a handful swapped for fresh ones:
    Salty, Fancy-pants, Dizzy, Confused, a capybara, Shakespeare, mall Santa,
    built a snowman, ordered a triple-triple, a pickleball court, a bubble tea shop… */
-const SLOTS=[
- {k:"adj",label:"Describing word",pool:["Skinny","Hangry","Sweaty","Jet-lagged","Overdressed","Sunburnt","Over-caffeinated","Tipsy","Shirtless","Grumpy","Dramatic","Salty","Fancy-pants","Sleepy","Unbothered","Sneaky","Buff","Clingy","Tiny","Hairy","Dizzy","Sparkly","Nervous","Confused","Sleep-deprived","Spicy","Lost","Wobbly","Soggy","Bouncy","Feral","Extra","Itchy","Hyper","Suspicious"]},
- {k:"who",label:"Who",pool:["Santa","Shrek","Barbie","Ken","Elmo","Pikachu","Mario","Luigi","Darth Vader","Spider-Man","SpongeBob","Gandalf","Grogu","Hello Kitty","Grinch","Elsa","Batman","Wednesday Addams","Kool-Aid Man","Tooth Fairy","Easter Bunny","Grandma","raccoon","Canada goose","mall Santa","substitute teacher","wedding DJ","Uber driver","a capybara","Shakespeare","a moose","a garden gnome","a pirate","a vampire","a penguin","a yeti","a mime","a wizard"]},
- {k:"did",label:"Did what",pool:["swam","did karaoke","took a selfie","parallel parked","ugly-cried","napped","meal-prepped","doomscrolled","did yoga","moonwalked","proposed","got stuck","speed-walked","played pickleball","gossiped","faceplanted","did the Macarena","ate poutine","took a bubble bath","line-danced","breakdanced","sneezed","rode a Segway","went live on TikTok","ordered a triple-triple","sunbathed","flossed","started a podcast","built a snowman","juggled","tap-danced","did a cannonball","blew bubbles","hula-hooped","did a handstand","told a dad joke","played the kazoo"]},
- {k:"prep",label:"Which way",pool:["across","under","inside","on top of","behind","through","around","beside","over","in the middle of","outside","next to","in front of","beneath","way above"]},
- {k:"where",label:"Where",pool:["the ocean","a Costco","a Tim Hortons drive-thru","an IKEA","a Canadian Tire","a Walmart parking lot","Hogwarts","the Barbie Dreamhouse","Bikini Bottom","the Death Star","Mordor","Jurassic Park","the Titanic","a Love Island villa","the Hunger Games","a Zoom meeting","a gender reveal party","a baby shower","a hockey rink","a minivan","a hot tub","the CN Tower","Niagara Falls","a bouncy castle","a dentist's office","a bubble tea shop","the subway","a wedding","a pickleball court","a pumpkin patch","a haunted house","a pirate ship","a treehouse","a laundromat","a corn maze","a food court","a ferris wheel"]}
+/* Word components: five are generated per prompt, then prep + where are
+   merged into one phrase, so a prompt has 4 guessable parts. Difficulty
+   tiers: "easy" is a simple subset of each pool, "normal" is the pool,
+   "tricky" adds the weirder "extra" words. */
+const COMP=[
+ {k:"adj",pool:["Skinny","Hangry","Sweaty","Jet-lagged","Overdressed","Sunburnt","Over-caffeinated","Tipsy","Shirtless","Grumpy","Dramatic","Salty","Fancy-pants","Sleepy","Unbothered","Sneaky","Buff","Clingy","Tiny","Hairy","Dizzy","Sparkly","Nervous","Confused","Sleep-deprived","Spicy","Lost","Wobbly","Soggy","Bouncy","Feral","Extra","Itchy","Hyper","Suspicious"],
+  easy:["Sleepy","Grumpy","Tiny","Dizzy","Bouncy","Sweaty","Sneaky","Sparkly","Nervous","Itchy","Hairy","Skinny"],
+  extra:["Mildly haunted","Suspiciously damp","Freshly ghosted","Chronically online","Aggressively average","Running on 2% battery","Newly single","Dressed as a decoy"]},
+ {k:"who",pool:["Santa","Shrek","Barbie","Ken","Elmo","Pikachu","Mario","Luigi","Darth Vader","Spider-Man","SpongeBob","Gandalf","Grogu","Hello Kitty","Grinch","Elsa","Batman","Wednesday Addams","Kool-Aid Man","Tooth Fairy","Easter Bunny","Grandma","raccoon","Canada goose","mall Santa","substitute teacher","wedding DJ","Uber driver","a capybara","Shakespeare","a moose","a garden gnome","a pirate","a vampire","a penguin","a yeti","a mime","a wizard"],
+  easy:["Santa","Barbie","Elmo","Pikachu","Mario","Spider-Man","SpongeBob","Batman","Elsa","Grandma","Tooth Fairy","a pirate","a penguin"],
+  extra:["a sentient Roomba","the neighbourhood cryptid","a retired supervillain","a haunted ventriloquist dummy","a time-travelling accountant","a competitive eater","an off-duty mall cop","a sentient houseplant"]},
+ {k:"did",pool:["swam","did karaoke","took a selfie","parallel parked","ugly-cried","napped","meal-prepped","doomscrolled","did yoga","moonwalked","proposed","got stuck","speed-walked","played pickleball","gossiped","faceplanted","did the Macarena","ate poutine","took a bubble bath","line-danced","breakdanced","sneezed","rode a Segway","went live on TikTok","ordered a triple-triple","sunbathed","flossed","started a podcast","built a snowman","juggled","tap-danced","did a cannonball","blew bubbles","hula-hooped","did a handstand","told a dad joke","played the kazoo"],
+  easy:["swam","napped","sneezed","juggled","sunbathed","did yoga","did karaoke","ate poutine","built a snowman","blew bubbles","moonwalked","breakdanced"],
+  extra:["got ordained online","speed-built an IKEA shelf","live-streamed their nap","duelled a Canada goose","started a neighbourhood feud","auditioned for a boy band","filed a noise complaint","became a mall-walking champion"]},
+ {k:"prep",pool:["across","under","inside","on top of","behind","through","around","beside","over","in the middle of","outside","next to","in front of","beneath","way above"],
+  easy:["across","under","inside","behind","over","beside","next to","outside","on top of","around"],
+  extra:["suspiciously close to","directly underneath","somewhere inside","hovering over","tangled up in","pressed against"]},
+ {k:"where",pool:["the ocean","a Costco","a Tim Hortons drive-thru","an IKEA","a Canadian Tire","a Walmart parking lot","Hogwarts","the Barbie Dreamhouse","Bikini Bottom","the Death Star","Mordor","Jurassic Park","the Titanic","a Love Island villa","the Hunger Games","a Zoom meeting","a gender reveal party","a baby shower","a hockey rink","a minivan","a hot tub","the CN Tower","Niagara Falls","a bouncy castle","a dentist's office","a bubble tea shop","the subway","a wedding","a pickleball court","a pumpkin patch","a haunted house","a pirate ship","a treehouse","a laundromat","a corn maze","a food court","a ferris wheel"],
+  easy:["the ocean","a Costco","Hogwarts","a wedding","a hot tub","the subway","a treehouse","a ferris wheel","a bouncy castle","the Barbie Dreamhouse","a baby shower","a haunted house"],
+  extra:["an escape room","a silent retreat","a Costco sample line","a wedding they weren't invited to","a haunted Airbnb","a competitive dog show","an underwater hotel","a zero-gravity chamber"]}
 ];
+/* The 4 parts a player actually sees and guesses. */
+const SLOTS=[{k:"adj",label:"Describing word"},{k:"who",label:"Who"},{k:"did",label:"Did what"},{k:"where",label:"Where"}];
+let difficulty="normal";
+const poolFor=sl=>difficulty==="easy"?sl.easy:difficulty==="tricky"?sl.pool.concat(sl.extra):sl.pool;
+const randPhrase=()=>rand(poolFor(COMP[3]))+" "+rand(poolFor(COMP[4]));
 const MY_PLACES=["minivan","bathtub","group chat","basement","kitchen","bachelorette party","dating profile","backyard","Costco cart","hot tub","birthday party","walk-in closet","treehouse","trampoline","pantry","attic","igloo"];
 const cap=w=>w.charAt(0).toUpperCase()+w.slice(1);
 const sentence=w=>cap(w.join(" "))+".";
@@ -1174,6 +1212,9 @@ function renderRounds(){
   }
 }
 document.querySelectorAll("#roundsPicker button").forEach(b=>b.onclick=()=>{userPickedRounds=true;totalRounds=+b.dataset.rounds;renderRounds();SFX.pop(totalRounds%5)});
+function renderDiff(){document.querySelectorAll("#diffPicker button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.diff===difficulty))}
+document.querySelectorAll("#diffPicker button").forEach(b=>b.onclick=()=>{difficulty=b.dataset.diff;renderDiff();example();SFX.pop(2)});
+renderDiff();
 function renderPlayers(){
   const box=$("#players");box.innerHTML="";
   names.forEach((n,i)=>{
@@ -1193,7 +1234,7 @@ function renderPlayers(){
   renderRounds();
 }
 $("#addBtn").onclick=()=>{if(names.length<10){names.push("");renderPlayers();$("#pname-"+(names.length-1)).focus();SFX.pop(names.length%6)}};
-function example(){const ps=names.map(n=>n.trim()).filter(Boolean);const w=SLOTS.map(s=>rand(s.pool));if(ps.length&&Math.random()<.4)w[1]=rand(ps);renderSentence($("#exPrompt"),w,"popin")}
+function example(){const ps=names.map(n=>n.trim()).filter(Boolean);const w=[rand(poolFor(COMP[0])),rand(poolFor(COMP[1])),rand(poolFor(COMP[2])),randPhrase()];if(ps.length&&Math.random()<.4)w[1]=rand(ps);renderSentence($("#exPrompt"),w,"popin")}
 $("#exBtn").onclick=()=>{example();SFX.swoosh()};
 $("#howtoLink").onclick=()=>{const d=$("#howtoDetails");d.open=true;d.scrollIntoView({behavior:reduced?"auto":"smooth",block:"start"});const sm=d.querySelector("summary");if(sm)sm.focus({preventScroll:true})};
 let nameFocused=false;
@@ -1201,7 +1242,7 @@ function updateStartSticky(){$("#startBtn").classList.toggle("sticky-cta",curren
 window.addEventListener("scroll",updateStartSticky,{passive:true});
 $("#players").addEventListener("focusin",()=>{nameFocused=true;updateStartSticky()});
 $("#players").addEventListener("focusout",()=>{nameFocused=false;updateStartSticky()});
-renderSentence($("#exPrompt"),["hangry","Shrek","did karaoke","inside","a Tim Hortons drive-thru"],"");
+renderSentence($("#exPrompt"),["hangry","Shrek","did karaoke","inside a Tim Hortons drive-thru"],"");
 renderPlayers();renderRounds();
 function startGameWith(ps,rounds){
   totalRounds=rounds;renderRounds();
@@ -1240,7 +1281,7 @@ function newRound(){
      round (the `used` set), so a sentence never comes up twice in a game. */
   for(let attempt=0;attempt<50;attempt++){
   G.prompts={};G.drawers.forEach(k=>G.prompts[k]=[]);
-  SLOTS.forEach((sl,si)=>{
+  COMP.forEach((sl,si)=>{
     const usedW=new Set(),order=shuffle(G.drawers);
     let special=null;
     if(si===1&&Math.random()<.35)special=rand(G.players);
@@ -1248,7 +1289,7 @@ function newRound(){
     for(let j=0;j<order.length;j+=2){
       let w;
       if(j===0&&special!==null)w=special;
-      else w=rand(sl.pool.filter(x=>!usedW.has(x)));
+      else w=rand(poolFor(sl).filter(x=>!usedW.has(x)));
       usedW.add(w);
       order.slice(j,j+2).forEach(k=>G.prompts[k][si]=w);
     }
@@ -1257,15 +1298,19 @@ function newRound(){
     const seen={};let dup=-1;
     for(const k of G.drawers){const key=G.prompts[k].join("|");if(seen[key]){dup=k;break}seen[key]=1}
     if(dup<0)break;
-    const si=Math.floor(Math.random()*SLOTS.length);
-    const free=SLOTS[si].pool.filter(x=>!G.drawers.some(k=>G.prompts[k][si]===x));
+    const si=Math.floor(Math.random()*COMP.length);
+    const free=poolFor(COMP[si]).filter(x=>!G.drawers.some(k=>G.prompts[k][si]===x));
     if(free.length)G.prompts[dup][si]=rand(free);
   }
+  /* merge prep + where into one phrase: prompts go from 5 parts to 4 */
+  G.drawers.forEach(k=>{const c=G.prompts[k];G.prompts[k]=[c[0],c[1],c[2],c[3]+" "+c[4]]});
   if(!G.drawers.some(k=>used.has(G.prompts[k].join("|"))))break;
   }
   G.drawers.forEach(k=>used.add(G.prompts[k].join("|")));
-  const taken=SLOTS.map((_,si)=>new Set(G.drawers.map(k=>G.prompts[k][si])));
-  G.opts=SLOTS.map((sl,i)=>{const real=[...taken[i]];const need=Math.max(2,6-real.length);const decoys=shuffle(sl.pool.filter(x=>!taken[i].has(x))).slice(0,need);return shuffle([...real,...decoys])});
+  G.opts=[0,1,2].map(si=>{const taken=new Set(G.drawers.map(k=>G.prompts[k][si]));const real=[...taken];const need=Math.max(2,6-real.length);const decoys=shuffle(poolFor(COMP[si]).filter(x=>!taken.has(x))).slice(0,need);return shuffle([...real,...decoys])});
+  const takenPhrases=new Set(G.drawers.map(k=>G.prompts[k][3])),phraseOpts=[...takenPhrases];
+  let pGuard=0;while(phraseOpts.length<6&&pGuard++<80){const ph=randPhrase();if(!takenPhrases.has(ph)){takenPhrases.add(ph);phraseOpts.push(ph)}}
+  G.opts.push(shuffle(phraseOpts));
   /* Lap 2 gets its own fresh shuffle too, so the second lap doesn't
      just repeat lap 1's order. */
   G.turns=[...G.drawers,...shuffle(G.drawers)];
@@ -1550,7 +1595,7 @@ function startReveal(){
 }
 function finishReveal(){
   const r=G.right;
-  $("#verdict").textContent=["All decoys. Everyone's art lost.","One real word made it through.","Two real words. The picture is a battlefield.","Three real words!","Four real words!","Five for five real words!"][r];
+  $("#verdict").textContent=["All decoys. Everyone's art lost.","One real word made it through.","Two real words. The picture is a battlefield.","Three real words!","Four for four real words!"][r];
   if(r>=3)SFX.fanfare();else if(r===0)SFX.sad();else SFX.pop(r);
   /* Trimmed reveal: flips are done — go straight to one combined results
      screen where the battle bonus is folded into the scoreboard. */
@@ -1742,7 +1787,7 @@ function drawStamp(ctx,W,H,st){
 function renderTurns(ctx,W,H,turns){ctx.clearRect(0,0,W,H);(turns||[]).forEach(ops=>(ops||[]).forEach(op=>drawOp(ctx,W,H,op)));}
 
 /* ---------- state ---------- */
-let ws=null,me=null,myId=null,hostId=null,players=[],phase='home';
+let ws=null,me=null,myId=null,hostId=null,players=[],phase='home',roomDiff='normal';
 let myPrompt=null,isGuesser=false,isDrawer=false,turnEndsAt=0,revealTurns=null,clockSkew=0;
 const pad=$('#oPad'),pctx=pad.getContext('2d');
 const side=$('#oSide'),sctx=side.getContext('2d');
@@ -1763,7 +1808,7 @@ function connect(cb){
 function send(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o));}
 
 /* ---------- home / lobby ---------- */
-$('#oCreate').onclick=()=>{const name=$('#oName').value.trim();if(!name)return err('Type your name first.');err('');connect(()=>send({type:'create',name,rounds:Number($('#oRounds').value)}));};
+$('#oCreate').onclick=()=>{const name=$('#oName').value.trim();if(!name)return err('Type your name first.');err('');connect(()=>send({type:'create',name,rounds:Number($('#oRounds').value),difficulty:$('#oDiff').value}));};
 $('#oJoin').onclick=()=>{const name=$('#oName').value.trim();const code=$('#oCodeIn').value.trim();if(!name)return err('Type your name first.');if(!code)return err('Type the room code.');err('');connect(()=>send({type:'join',name,code}));};
 $('#oStart').onclick=()=>send({type:'start'});
 
@@ -1774,7 +1819,7 @@ function renderLobby(){
   const n=players.filter(p=>p.connected).length;
   $('#oStart').hidden=(hostId!==myId);
   $('#oStart').disabled=(hostId===myId&&n<3);
-  $('#oLobbyNote').textContent=hostId===myId?(n<3?'Waiting for at least 3 players…':'Ready when you are!'):'Waiting for the host to start…';
+  $('#oLobbyNote').textContent=(hostId===myId?(n<3?'Waiting for at least 3 players…':'Ready when you are!'):'Waiting for the host to start…')+' Words: '+({easy:'Easy',normal:'Normal',tricky:'Tricky'}[roomDiff]||'Normal')+'.';
 }
 
 /* ---------- drawing (main canvas) ---------- */
@@ -1823,10 +1868,10 @@ $('#oReplay').onclick=()=>{
   let t=0;revealTurns.forEach(ops=>{(ops||[]).forEach(op=>{setTimeout(()=>drawOp(fctx,fin.width,fin.height,op),t);t+=90;});t+=350;});
 };
 function buildReels(options){
-  const box=$('#oReels');box.innerHTML='';const labels=['Describing word','Who','Did what','Which way','Where'];
+  const box=$('#oReels');box.innerHTML='';const labels=['Describing word','Who','Did what','Where'];
   options.forEach((opts,i)=>{const row=document.createElement('div');row.className='oGuessRow';const s=document.createElement('span');s.textContent=labels[i];const sel=document.createElement('select');sel.id='oReel'+i;opts.forEach(w=>{const o=document.createElement('option');o.value=w;o.textContent=w;sel.appendChild(o);});sel.selectedIndex=-1;sel.insertAdjacentHTML('afterbegin','<option value="" selected disabled>Pick one…</option>');row.appendChild(s);row.appendChild(sel);box.appendChild(row);});
 }
-$('#oLock').onclick=()=>{const picks=[0,1,2,3,4].map(i=>{const el=document.getElementById('oReel'+i);return el?el.value:'';});if(picks.some(p=>!p)){alert('Pick a word for every slot first.');return;}send({type:'guess',picks});};
+$('#oLock').onclick=()=>{const picks=[0,1,2,3].map(i=>{const el=document.getElementById('oReel'+i);return el?el.value:'';});if(picks.some(p=>!p)){alert('Pick a word for every slot first.');return;}send({type:'guess',picks});};
 
 /* ---------- host results buttons ---------- */
 $('#oNext').onclick=()=>send({type:'nextRound'});
@@ -1873,7 +1918,7 @@ function scoreList(ul,scores){ul.innerHTML='';players.slice().sort((a,b)=>(score
 function handle(m){
   if(m.type==='error'){err(m.message);$('#oLobbyErr').textContent=m.message;return;}
   if(m.type==='room'){
-    me=m.code;myId=m.youId;hostId=m.hostId;players=m.players;
+    me=m.code;myId=m.youId;hostId=m.hostId;players=m.players;if(m.difficulty)roomDiff=m.difficulty;
     if(m.phase==='lobby'){turnEndsAt=0;tickTimer();show('o-lobby');renderLobby();}
     if(m.phase==='results'||m.phase==='gameover'){/* lists refreshed by score/gameOver */}
     return;
@@ -1913,7 +1958,7 @@ function handle(m){
   if(m.type==='score'){
     phase='results';show('o-results');
     if(m.skipped){$('#oResLine').textContent='The guesser left, so that round was skipped.';}
-    else{$('#oResLine').textContent='The sentence was: “'+m.correct.join(' ')+'” — the guesser got '+m.right+'/5 words.';}
+    else{$('#oResLine').textContent='The sentence was: “'+m.correct.join(' ')+'” — the guesser got '+m.right+'/'+m.correct.length+' words.';}
     scoreList($('#oResScores'),m.scores);
     $('#oHostBtns').hidden=(hostId!==myId);$('#oResWait').hidden=(hostId===myId);
     return;
