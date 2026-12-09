@@ -618,19 +618,16 @@ canvas.oSide{aspect-ratio:16/10;background:#FFFDF4}
     </div>
 <div style="display:flex;flex-direction:column;gap:10px">
       <div class="row" style="justify-content:space-between"><h3>1 · Who's playing? <span id="pcount"></span></h3><button class="btn sm plain" id="addBtn" type="button">+ Add player</button></div>
-      <p class="muted" style="font-weight:600;font-size:.92rem;margin-top:-4px">Add 3–10 names — pass the phone on each turn.</p>
       <div class="players" id="players"></div>
     </div>
     <div style="display:flex;flex-direction:column;gap:10px">
       <h3>2 · How many rounds?</h3>
-      <p class="muted" style="font-weight:600;font-size:.92rem;margin-top:-4px">One round = everyone draws, then one guess. The recommendation updates for your group size — big groups get fewer rounds, small groups get more. You can still pick any length.</p>
       <div class="rounds-picker" id="roundsPicker" role="group" aria-label="Number of rounds">
         <button type="button" data-rounds="3" data-label="Quick"><span class="r-label">Quick</span><span class="r-meta">3 rounds · <span class="r-est">~10 min</span></span><span class="r-sub">Short &amp; snappy</span></button>
         <button type="button" data-rounds="5" data-label="Classic"><span class="r-label">Classic</span><span class="r-meta">5 rounds · <span class="r-est">~15 min</span></span><span class="r-sub">Just right for most groups</span></button>
         <button type="button" data-rounds="7" data-label="Long game"><span class="r-label">Long game</span><span class="r-meta">7 rounds · <span class="r-est">~20 min</span></span><span class="r-sub">Settle in for the night</span></button>
         <button type="button" data-rounds="10" data-label="Marathon"><span class="r-label">Marathon</span><span class="r-meta">10 rounds · <span class="r-est">~30 min</span></span><span class="r-sub">The epic version</span></button>
       </div>
-      <p class="muted" id="roundsInfo" style="font-weight:600;font-size:.92rem"></p>
     </div>
     <div style="display:flex;flex-direction:column;gap:10px">
       <h3>3 · How tricky are the words?</h3>
@@ -639,7 +636,6 @@ canvas.oSide{aspect-ratio:16/10;background:#FFFDF4}
         <button type="button" data-diff="normal" aria-pressed="true">Normal</button>
         <button type="button" data-diff="tricky" aria-pressed="false">Tricky</button>
       </div>
-      <p class="muted" style="font-weight:600;font-size:.92rem;margin-top:-4px">Easy keeps the words simple, Normal is the usual mix, Tricky adds the weird ones.</p>
     </div>
     <div class="timepill"><span class="n" id="timeN">40s</span><p id="timeInfo" style="font-weight:600"></p></div>
     <p class="err" id="setupErr" role="alert" hidden></p>
@@ -1216,16 +1212,10 @@ function renderRounds(){
     b.setAttribute("aria-pressed",r===totalRounds);
     b.classList.toggle("rec",r===rec);
     let badge=b.querySelector(".rec-badge");
-    if(r===rec){if(!badge){badge=document.createElement("span");badge.className="rec-badge";badge.textContent="Recommended";b.insertBefore(badge,b.firstChild)}badge.textContent="Recommended for "+n+" players"}
-    else if(badge)badge.remove();
+    if(badge)badge.remove();
     const e=b.querySelector(".r-est");if(e)e.textContent="~"+est+" min";
     if(r===totalRounds){selLabel=b.dataset.label;selEst=est}
   });
-  if(totalRounds===rec){
-    $("#roundsInfo").textContent="Recommended for "+n+" players: "+recLabelFor(rec)+" — "+rec+" rounds, about ~"+recEst+" min. "+recReasonFor(n,rec)+" Highest score after round "+totalRounds+" wins, and the guesser changes every round.";
-  }else{
-    $("#roundsInfo").textContent="You picked "+selLabel+" — "+totalRounds+" rounds, about ~"+selEst+" min with "+n+" players. Recommended for this group size is "+recLabelFor(rec)+" ("+rec+" rounds, ~"+recEst+" min) — "+recReasonFor(n,rec)+" Highest score after round "+totalRounds+" wins.";
-  }
 }
 document.querySelectorAll("#roundsPicker button").forEach(b=>b.onclick=()=>{userPickedRounds=true;totalRounds=+b.dataset.rounds;renderRounds();SFX.pop(totalRounds%5)});
 function renderDiff(){document.querySelectorAll("#diffPicker button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.diff===difficulty))}
