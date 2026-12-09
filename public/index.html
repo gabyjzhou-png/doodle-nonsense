@@ -1782,6 +1782,7 @@ const mbl=$('#modeBackLocal'); if(mbl) mbl.onclick=()=>setMode('choose');
 /* Deep link: #online (or ?mode=online) skips the choice screen and opens
    straight into the online panel — the Space copy's Play online link
    points here so it doesn't land on the same two options again. */
+if(new URLSearchParams(location.search).get('embed')==='1'){const es=document.createElement('style');es.textContent='#oModeBack,#modeBackLocal{display:none!important}';document.head.appendChild(es);}
 setMode((new URLSearchParams(location.search).get('mode')==='online'||location.hash==='#online')?'online':'choose');
 
 /* ---------- shared canvas helpers ---------- */
