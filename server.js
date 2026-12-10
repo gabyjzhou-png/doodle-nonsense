@@ -6,7 +6,8 @@
  *
  * Room protocol (JSON messages):
  *   client -> server:
- *     {type:'create', name, rounds, difficulty}  create a room, become host
+ *     {type:'create', name, roundsMode, difficulty} create a room, become host
+ *     {type:'settings', roundsMode, difficulty} host updates lobby settings
  *     {type:'join', code, name}            join an existing room
  *     {type:'start'}                       host starts the game (3-10 players)
  *     {type:'stroke', op}                  active drawer streams a canvas op
@@ -16,7 +17,7 @@
  *     {type:'sideStamp', stamp}            one-tap doodle stamp on the side pad
  *     {type:'sendDoodle', ops}             tap-to-send: ship your side-pad doodle to the room
  *     {type:'guess', picks:[3-5 words]}   guesser submits a rebuilt sentence
- *     {type:'extend'} / {type:'endNow'}    escape hatches on the results screen (host)
+ *     {type:'endNow'}                      host ends the game from results
  *     {type:'nextRound'}                   host advances from results
  *     {type:'leave'}
  *   server -> client:
@@ -45,8 +46,7 @@ const IDLE_MS = 30 * 60 * 1000; // rooms cleaned up after ~30 min inactivity
  * Difficulty sets the sentence length:
  *   Easy   = 3 parts (who + did what + where)
  *   Normal = 4 parts (describing word + who + did what + where)
- *   Tricky = 5 parts (describing word + who + did what + which way + where,
- *   with the last two as separate parts).
+ *   Tricky = 4 parts, same structure as Normal, from oddball pools.
  * Each slot has Easy / Normal / Tricky pools of concrete, easy-to-draw
  * words; Normal keeps the classic mix. */
 const DIFFS = {
@@ -75,11 +75,11 @@ const SLOTS = [
   tricky:["inside a giant pumpkin","on a pirate ship","in a bouncy castle","on the moon","in a treehouse","inside a snow globe","on a ferris wheel","in a hot tub","at a hockey rink","inside Hogwarts","on the Death Star","in the Barbie Dreamhouse","under Niagara Falls","on top of the CN Tower","inside a Costco","inside an IKEA","at Tim Hortons","in a corn maze","inside a haunted house","in a pumpkin patch","on a rainbow","in a bathtub","in a swimming pool","at a birthday party","in a cave","on a mountain","in a forest","at a farm","in a garden","on a train","in a library","at a bakery","in a classroom","on a bus","at a picnic","in a kitchen"]}}
 ];
 const poolFor = (sl, diff) => sl.pools[diff] || sl.pools.normal || sl.pools.tricky;
-const slotsFor = diff => diff === 'easy' ? SLOTS.filter(sl => sl.k === 'who' || sl.k === 'did' || sl.k === 'where')
-  : diff === 'tricky' ? SLOTS.slice()
-  : SLOTS.filter(sl => sl.k !== 'way');
+const slotsFor = diff => diff === 'easy'
+  ? SLOTS.filter(sl => sl.k === 'who' || sl.k === 'did' || sl.k === 'where')
+  : SLOTS.filter(sl => sl.k !== 'way'); // Normal and Tricky are both 4 words
 const MY_PLACES = ["minivan","bathtub","basement","kitchen","backyard","Costco cart","hot tub","birthday party","walk-in closet","treehouse","trampoline","pantry","attic","igloo","garden","tent","swimming pool","snow fort","pillow fort"];
-const TURN_SECS = 30; /* flat 30 seconds per drawing turn, every player, both laps */
+const TURN_SECS = 30; /* flat 30 seconds per drawing turn, every player, both turns */
 
 /* ---------------- helpers ---------------- */
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // unambiguous: no I, L, O, 0, 1
@@ -169,19 +169,30 @@ function send(player, obj) { if (player && player.ws && player.ws.readyState ===
 function broadcast(room, obj, exceptId) { for (const p of room.players.values()) if (p.id !== exceptId) send(p, obj); }
 function touch(room) { room.lastActivity = Date.now(); }
 function publicPlayers(room) { return [...room.players.values()].map(p => ({ id: p.id, name: p.name, connected: p.connected })); }
+const quickRoundsFor = n => n >= 6 ? 1 : 2;
+function effectiveRounds(room) {
+  if (room.roundsMode === 'classic') return 5;
+  const n = room.phase === 'lobby' ? room.players.size
+    : [...room.players.values()].filter(p => p.connected).length;
+  return quickRoundsFor(Math.max(3, n));
+}
 function roomState(room, player) {
-  return { type: 'room', code: room.code, youId: player.id, hostId: room.hostId, phase: room.phase, round: room.round, totalRounds: room.totalRounds, difficulty: room.difficulty, players: publicPlayers(room), scores: room.scores };
+  const totalRounds = room.phase === 'lobby' ? effectiveRounds(room) : room.totalRounds;
+  return { type: 'room', code: room.code, youId: player.id, hostId: room.hostId, phase: room.phase, round: room.round, totalRounds, roundsMode: room.roundsMode, quickRounds: quickRoundsFor(Math.max(3, room.players.size)), difficulty: room.difficulty, players: publicPlayers(room), scores: room.scores };
 }
 function broadcastRoom(room) { for (const p of room.players.values()) send(p, roomState(room, p)); }
 
-function makeRoom(hostPlayer, rounds, difficulty) {
+function makeRoom(hostPlayer, roundsMode, difficulty) {
   let code = newCode(); while (rooms.has(code)) code = newCode();
+  const mode = roundsMode === 'quick' || roundsMode === 'classic' ? roundsMode
+    : roundsMode === 3 ? 'quick' : 'classic'; // tolerate the old numeric Quick value
   const room = {
     code, hostId: hostPlayer.id, players: new Map(), phase: 'lobby',
     difficulty: ['easy', 'normal', 'tricky'].includes(difficulty) ? difficulty : 'normal',
-    totalRounds: [3, 5, 7, 10].includes(rounds) ? rounds : 5,
+    roundsMode: mode,
+    totalRounds: mode === 'classic' ? 5 : 2,
     round: 0, scores: {}, usedPrompts: new Set(), lastActivity: Date.now(),
-    guesserId: null, drawers: [], turns: [], turnIdx: 0, turnTimer: null,
+    guesserId: null, drawers: [], turns: [], turnIdx: 0, turnTimer: null, frameIdx: -1, lastBonusIds: [],
     turnEndsAt: 0, prompts: {}, canvasTurns: [], targetPrompt: null,
   };
   rooms.set(code, room);
@@ -206,8 +217,8 @@ function startRound(room) {
   room.prompts = genPrompts(room.drawers, room.usedPrompts, room.difficulty, [...room.players.values()].map(p => p.name));
   // the sentence the guesser must rebuild belongs to the first drawer
   room.targetPrompt = room.prompts[room.drawers[0]];
-  const lap1 = shuffle(room.drawers), lap2 = shuffle(room.drawers);
-  room.turns = [...lap1, ...lap2];
+  const firstTurns = shuffle(room.drawers), secondTurns = shuffle(room.drawers);
+  room.turns = [...firstTurns, ...secondTurns];
   room.turnIdx = 0;
   room.canvasTurns = room.turns.map(() => []);
   room.phase = 'drawing';
@@ -246,9 +257,12 @@ function revealPhase(room) {
   room.phase = 'reveal';
   clearTimeout(room.turnTimer);
   const go = guessOptions(room.prompts, room.drawers, room.difficulty);
+  let frameIdx = Math.floor(Math.random() * 6);
+  if (frameIdx === room.frameIdx) frameIdx = (frameIdx + 1) % 6; // never the same frame twice in a row
+  room.frameIdx = frameIdx;
   broadcast(room, {
     type: 'reveal', round: room.round, turns: room.canvasTurns,
-    turnDrawers: room.turns, guesserId: room.guesserId,
+    turnDrawers: room.turns, guesserId: room.guesserId, frameIdx,
     guessOptions: go.options, labels: go.labels,
   });
   broadcastRoom(room);
@@ -272,9 +286,16 @@ function submitGuess(room, player, picks) {
   const owned = {};
   correct.forEach((w, i) => { if (got[i]) for (const d of room.drawers) if (room.prompts[d][i] === w) owned[d] = (owned[d] || 0) + 1; });
   const maxOwned = Math.max(0, ...Object.values(owned));
-  if (maxOwned > 0) for (const d of Object.keys(owned)) if (owned[d] === maxOwned) add(Number(d), 2);
+  const bonusIds = maxOwned > 0 ? Object.keys(owned).filter(d => owned[d] === maxOwned).map(Number) : [];
+  bonusIds.forEach(id => add(id, 2));
+  room.lastBonusIds = bonusIds;
+  const breakdown = picks.map((word, i) => ({
+    word,
+    owners: room.drawers.filter(d => room.prompts[d][i] === word),
+    correct: !!got[i],
+  }));
   room.phase = 'results';
-  broadcast(room, { type: 'score', round: room.round, correct, picks, got, right, delta, scores: room.scores, players: publicPlayers(room) });
+  broadcast(room, { type: 'score', round: room.round, correct, picks, got, right, delta, breakdown, bonusIds, frameIdx: room.frameIdx, scores: room.scores, players: publicPlayers(room) });
   broadcastRoom(room);
   touch(room);
 }
@@ -283,7 +304,7 @@ function gameOver(room) {
   room.phase = 'gameover';
   const max = Math.max(...Object.values(room.scores));
   const winners = Object.keys(room.scores).filter(id => room.scores[id] === max).map(Number);
-  broadcast(room, { type: 'gameOver', scores: room.scores, winners, players: publicPlayers(room) });
+  broadcast(room, { type: 'gameOver', scores: room.scores, winners, bonusIds: room.lastBonusIds, frameIdx: room.frameIdx, players: publicPlayers(room) });
   broadcastRoom(room);
 }
 
@@ -313,7 +334,7 @@ wss.on('connection', ws => {
       switch (msg.type) {
         case 'create': {
           player.name = String(msg.name || 'Player').slice(0, 24).trim() || 'Player';
-          const r = makeRoom(player, msg.rounds, msg.difficulty);
+          const r = makeRoom(player, msg.roundsMode ?? msg.rounds, msg.difficulty);
           addPlayer(r, player);
           send(player, roomState(r, player));
           break;
@@ -331,12 +352,21 @@ wss.on('connection', ws => {
           broadcastRoom(r);
           break;
         }
+        case 'settings': {
+          if (!room || room.hostId !== player.id || room.phase !== 'lobby') return;
+          if (['easy', 'normal', 'tricky'].includes(msg.difficulty)) room.difficulty = msg.difficulty;
+          if (['quick', 'classic'].includes(msg.roundsMode)) room.roundsMode = msg.roundsMode;
+          room.totalRounds = effectiveRounds(room);
+          broadcastRoom(room);
+          break;
+        }
         case 'start': {
           if (!room || room.hostId !== player.id || room.phase !== 'lobby') return;
           const n = [...room.players.values()].filter(p => p.connected).length;
           if (n < 3) return send(player, { type: 'error', message: 'You need at least 3 players to start.' });
           room.round = 0; room.scores = {}; for (const p of room.players.values()) room.scores[p.id] = 0;
-          room.usedPrompts.clear(); room.guesserId = null;
+          room.totalRounds = room.roundsMode === 'classic' ? 5 : quickRoundsFor(n);
+          room.usedPrompts.clear(); room.guesserId = null; room.lastBonusIds = [];
           startRound(room);
           break;
         }
@@ -387,12 +417,8 @@ wss.on('connection', ws => {
         case 'rematch': {
           if (!room || room.hostId !== player.id || room.phase !== 'gameover') return;
           room.round = 0; room.scores = {}; for (const p of room.players.values()) room.scores[p.id] = 0;
-          room.usedPrompts.clear(); room.guesserId = null; room.phase = 'lobby';
+          room.usedPrompts.clear(); room.guesserId = null; room.lastBonusIds = []; room.phase = 'lobby';
           broadcastRoom(room);
-          break;
-        }
-        case 'extend': {
-          if (room && room.hostId === player.id && room.phase === 'results') { room.totalRounds += 2; broadcastRoom(room); }
           break;
         }
         case 'endNow': {
